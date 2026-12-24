@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#05090d">
+  <meta name="description" content="DJI Osmo Action 4 交互式 3D 拆解可视化 — Three.js 程序化建模">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23050a0e'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%2379f7e6' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%2379f7e6'/%3E%3C/svg%3E">
+  <title>DJI Osmo Action 4 — 3D 拆解实验室</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Background atmosphere -->
+    <div class="backdrop" aria-hidden="true">
+      <div class="backdrop-grid"></div>
+      <div class="backdrop-horizon"></div>
+      <div class="backdrop-glow glow-a"></div>
+      <div class="backdrop-glow glow-b"></div>
+      <div class="backdrop-scan"></div>
+      <div class="backdrop-noise"></div>
+    </div>
+
+    <!-- Top navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-glyph" aria-hidden="true">
+          <span class="glyph-lens"></span>
+          <span class="glyph-corner tl"></span>
+          <span class="glyph-corner br"></span>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-kicker">DJI <i>/</i> TEARDOWN LAB</span>
+          <h1>OSMO ACTION <b>4</b></h1>
+        </div>
+      </div>
+
+      <div class="topbar-center" aria-hidden="true">
+        <span class="live-dot"></span>
+        <span>REALTIME 3D</span>
+        <i></i>
+        <span>程序化结构模型</span>
+        <i></i>
+        <span class="mono">V.04 / 09</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="telemetry" aria-hidden="true">
+          <span>AZ <b id="azReadout">024°</b></span>
+          <span>EL <b id="elReadout">018°</b></span>
+        </div>
+        <button class="icon-btn mobile-only" id="mobilePartsBtn" type="button" aria-label="打开部件清单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        </button>
+        <button class="help-btn" id="helpBtn" type="button" aria-label="打开操作指南">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9a2.35 2.35 0 0 1 4.55.85c0 1.75-2.35 2-2.35 3.8"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>
+          <span>操作指南</span>
+        </button>
+        <div class="system-state" aria-hidden="true"><span></span>SYS / ONLINE</div>
+      </div>
+    </header>
+
+    <!-- 3D stage -->
+    <main class="stage" id="stage">
+      <div class="stage-frame" aria-hidden="true">
+        <span class="frame-corner tl"></span>
+        <span class="frame-corner tr"></span>
+        <span class="frame-corner bl"></span>
+        <span class="frame-corner br"></span>
+      </div>
+
+      <div class="stage-meta stage-meta-left" aria-hidden="true">
+        <span class="vertical-copy">EXPLODED ASSEMBLY <i>·</i> STRUCTURAL STUDY</span>
+      </div>
+      <div class="stage-meta stage-meta-right" aria-hidden="true">
+        <span id="figureReadout">FIG. 00</span>
+        <span class="meta-rule"></span>
+        <span id="explodeReadout">DEPTH 00</span>
+      </div>
+
+      <canvas id="scene" tabindex="0" aria-label="DJI Osmo Action 4 可交互 3D 模型"></canvas>
+
+      <!-- 3D anchors / labels -->
+      <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+      <svg class="leader-layer" id="leaderLayer" aria-hidden="true"></svg>
+
+      <!-- Decorative reticle -->
+      <div class="reticle" aria-hidden="true">
+        <span class="reticle-ring"></span>
+        <span class="reticle-cross x"></span>
+        <span class="reticle-cross y"></span>
+      </div>
+
+      <!-- Left part index -->
+      <section class="side-panel parts-panel" id="partsPanel" aria-label="部件清单">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">COMPONENT INDEX</span>
+            <h2>部件清单</h2>
+          </div>
+          <div class="panel-count"><b>09</b><span>MODULES</span></div>
+        </div>
+        <div class="panel-intro">点击任意模块，查看结构拆解与核心参数。</div>
+        <nav class="part-list" id="partList" aria-label="可拆解部件导航"></nav>
+        <div class="panel-foot">
+          <span class="legend"><i></i>可交互模块</span>
+          <span class="mono">A4 / EXP-09</span>
+        </div>
+        <button class="panel-close mobile-only" id="closePartsBtn" type="button" aria-label="关闭部件清单">×</button>
+      </section>
+
+      <!-- Right inspector -->
+      <aside class="side-panel inspector" id="inspector" aria-label="部件参数详情">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">SPEC INSPECTOR</span>
+            <h2 id="inspectCn">结构总览</h2>
+          </div>
+          <span class="inspect-no" id="inspectNo">A4</span>
+        </div>
+        <div class="inspect-scroll" id="inspectScroll">
+          <div class="inspect-role" id="inspectEn">OSMO ACTION 4 / FULL SYSTEM</div>
+          <p class="inspect-desc" id="inspectDesc">一台为极限环境而生的运动相机。点击任意部件触发拆解动画，逐层查看光学、影像与结构设计。</p>
+
+          <div class="blueprint" id="blueprint">
+            <div class="blueprint-grid" aria-hidden="true"></div>
+            <div class="blueprint-scan" aria-hidden="true"></div>
+            <div class="blueprint-icon" id="blueprintIcon"></div>
+            <span class="blueprint-ghost" id="blueprintGhost" aria-hidden="true">A4</span>
+            <span class="blueprint-caption" id="blueprintCaption">FIG. A4 — SYSTEM OVERVIEW</span>
+            <span class="blueprint-corner bp-tl"></span>
+            <span class="blueprint-corner bp-br"></span>
+          </div>
+
+          <div class="spec-list" id="specList"></div>
+
+          <div class="metric-block" id="metricBlock">
+            <div class="metric-head"><span>集成密度</span><b>INTEGRATION</b></div>
+            <div class="metric-value"><span id="metricAValue">92</span><small>%</small></div>
+            <div class="metric-bar"><i id="metricAFill" style="width:92%"></i></div>
+            <div class="metric-pair">
+              <div><span>维护难度</span><b id="metricBValue">LOW</b></div>
+              <div><span>模块数量</span><b>09</b></div>
+            </div>
+          </div>
+
+          <div class="data-note">非官方概念可视化 · 结构为程序化重建，参数引自公开规格。</div>
+        </div>
+        <div class="inspect-actions">
+          <button class="ghost-action" id="collapseBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l4-4 4 4M16 15l-4 4-4-4M12 5v14"/></svg>
+            <span id="collapseLabel">组装还原</span>
+          </button>
+          <button class="solid-action" id="inspectExplodeBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.7 5.7l2.8 2.8M15.5 15.5l2.8 2.8M18.3 5.7l-2.8 2.8M8.5 15.5l-2.8 2.8"/></svg>
+            <span>拆解视图</span>
+          </button>
+        </div>
+        <button class="panel-close mobile-only" id="closeInspectorBtn" type="button" aria-label="关闭参数面板">×</button>
+      </aside>
+
+      <!-- Mouse tooltip -->
+      <div class="part-tooltip" id="partTooltip" role="status" aria-live="polite">
+        <span class="tip-index" id="tipIndex">01</span>
+        <div class="tip-copy"><strong id="tipName">玻璃镜头盖</strong><em id="tipEn">GLASS LENS COVER</em></div>
+        <span class="tip-open">CLICK TO EXPLODE</span>
+      </div>
+
+      <!-- Gesture guidance -->
+      <div class="gesture-hints" aria-hidden="true">
+        <span><i class="gesture-icon drag"></i>拖拽旋转</span>
+        <span><i class="gesture-icon wheel"></i>滚轮缩放</span>
+        <span><i class="gesture-icon pan"></i>右键平移</span>
+        <span><i class="gesture-icon click"></i>点击拆解</span>
+      </div>
+
+      <!-- Bottom control dock -->
+      <div class="bottom-dock" id="bottomDock">
+        <div class="explode-meter">
+          <div class="meter-label"><span>EXPLODE</span><b id="explodePct">00%</b></div>
+          <div class="meter-track" aria-hidden="true"><i id="meterFill"></i></div>
+          <span class="meter-state" id="meterState">ASSEMBLED</span>
+        </div>
+
+        <div class="dock-divider" aria-hidden="true"></div>
+
+        <div class="dock-actions">
+          <button class="dock-btn is-primary" id="explodeToggle" type="button" aria-pressed="false">
+            <span class="btn-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg>
+            </span>
+            <span class="btn-copy"><b>拆解视图</b><small>EXPLODE</small></span>
+            <kbd>SPACE</kbd>
+          </button>
+
+          <button class="dock-btn" id="autoRotateBtn" type="button" aria-pressed="true">
+            <span class="btn-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8a8 8 0 1 0 .4 6.5"/><path d="M20 3v5h-5"/></svg>
+            </span>
+            <span class="btn-copy"><b>自动旋转</b><small>ORBIT</small></span>
+          </button>
+
+          <button class="dock-btn" id="labelsBtn" type="button" aria-pressed="true">
+            <span class="btn-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13.4L13.4 20.5a2 2 0 0 1-2.8 0L3.5 13.4a2 2 0 0 1-.5-1.3V4a1 1 0 0 1 1-1h8.1a2 2 0 0 1 1.3.5l7.1 7.1a2 2 0 0 1 0 2.8z"/><circle cx="7.7" cy="7.7" r="1.2"/></svg>
+            </span>
+            <span class="btn-copy"><b>部件标注</b><small>LABELS</small></span>
+          </button>
+
+          <button class="dock-btn" id="resetViewBtn" type="button">
+            <span class="btn-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.2 6"/><path d="M4 4v6h6"/><circle cx="12" cy="12" r="2.4"/></svg>
+            </span>
+            <span class="btn-copy"><b>复位视角</b><small>RESET</small></span>
+          </button>
+        </div>
+
+        <button class="icon-btn mobile-only" id="mobileInspectorBtn" type="button" aria-label="打开参数详情">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/></svg>
+        </button>
+      </div>
+
+      <!-- First-run guide -->
+      <div class="guide-card" id="guideCard" role="dialog" aria-modal="false" aria-labelledby="guideTitle">
+        <div class="guide-head">
+          <div>
+            <span class="eyebrow">START HERE / 01</span>
+            <h3 id="guideTitle">操作引导</h3>
+          </div>
+          <button class="guide-close" id="closeGuideBtn" type="button" aria-label="关闭操作引导">×</button>
+        </div>
+        <div class="guide-steps">
+          <div class="guide-step">
+            <span class="step-no">01</span>
+            <div><b>旋转与缩放</b><p>拖拽环绕观察，滚轮或双指缩放，右键平移视角。</p></div>
+          </div>
+          <div class="guide-step">
+            <span class="step-no">02</span>
+            <div><b>点击部件拆解</b><p>点击机身任意结构，装配体自动展开并高亮目标。</p></div>
+          </div>
+          <div class="guide-step">
+            <span class="step-no">03</span>
+            <div><b>读取参数</b><p>右侧检查器呈现部件规格；左侧索引可快速跳转。</p></div>
+          </div>
+        </div>
+        <div class="guide-foot">
+          <span class="mono">SPACE 拆解 · R 复位 · L 标注 · 1–9 选件</span>
+          <button class="guide-start" id="startExploreBtn" type="button">开始探索 <span>↗</span></button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"><i></i><span id="toastText"></span></div>
+    </main>
+
+    <!-- Side page chrome -->
+    <div class="side-code left" aria-hidden="true">A4.04 / STRUCTURAL<br>EXPLODED VIEW</div>
+    <div class="side-code right" aria-hidden="true">DJI OSMO ACTION 4<br>70.5 × 44.2 × 32.8 MM</div>
+
+    <!-- Boot screen -->
+    <div class="boot" id="boot">
+      <div class="boot-inner">
+        <div class="boot-mark">
+          <span class="boot-ring"></span>
+          <span class="boot-ring ring-2"></span>
+          <span class="boot-lens"></span>
+        </div>
+        <div class="boot-copy">
+          <span class="brand-kicker">DJI <i>/</i> TEARDOWN LAB</span>
+          <h2>OSMO ACTION 4</h2>
+          <div class="boot-line"><i id="bootFill"></i></div>
+          <div class="boot-status"><span id="bootStatus">正在构建光机结构</span><b id="bootPct">00%</b></div>
+        </div>
+      </div>
+      <div class="boot-foot"><span>WEBGL / PROCEDURAL GEOMETRY</span><span>NO EXTERNAL 3D ASSETS</span></div>
+    </div>
+
+    <noscript>
+      <div class="noscript">此页面需要启用 JavaScript 以渲染 3D 拆解场景。</div>
+    </noscript>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
